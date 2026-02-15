@@ -1,0 +1,77 @@
+# ==============================
+# DATASETS (DO NOT PUSH IMAGES)
+# ==============================
+
+datasets/*/raw/
+datasets/*/processed/
+datasets/*/splits/
+
+# If someone accidentally creates these
+data/
+*.zip
+*.tar
+*.tar.gz
+
+# ==============================
+# TRAINING OUTPUTS
+# ==============================
+
+results/*/checkpoints/
+results/*/metrics/
+results/*/figures/
+
+*.pth
+*.pt
+*.ckpt
+
+# ==============================
+# PYTHON CACHE
+# ==============================
+
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# ==============================
+# NOTEBOOK CHECKPOINTS
+# ==============================
+
+.ipynb_checkpoints/
+
+# ==============================
+# VIRTUAL ENVIRONMENTS
+# ==============================
+
+venv/
+.env/
+.env*
+.envrc
+.venv/
+
+# ==============================
+# MAC FILES
+# ==============================
+
+.DS_Store
+
+# ==============================
+# WINDOWS FILES
+# ==============================
+
+Thumbs.db
+desktop.ini
+
+# ==============================
+# LOG FILES
+# ==============================
+
+*.log
+logs/
+
+# ==============================
+# IDE FILES
+# ==============================
+
+.vscode/
+.idea/
