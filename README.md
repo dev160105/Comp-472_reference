@@ -32,61 +32,86 @@ Three public datasets are used to test generalization across increasing complexi
 Each dataset is processed independently to see how increasing class diversity and size affect results.
 
 ## Repository Structure
-```
-SkinLesion-CNN/
+```text
+COMP-472-Project-Group-R/
 |-- README.md
-|-- requirements.txt
 |-- .gitignore
 |-- datasets/
 |   |-- README.md
-|   |-- HAM10000/
-|   |   |-- raw/
-|   |   |-- processed/
-|   |   \-- splits/
-|   |-- ISIC2019/
-|   |   |-- raw/
-|   |   |-- processed/
-|   |   \-- splits/
-|   \-- SkinDS/
-|       |-- raw/
-|       |-- processed/
-|       \-- splits/
+|   \-- ISIC2019/                         # local data workspace (not tracked in git)
+|       |-- raw/                          # Kaggle files + metadata CSVs after extraction
+|       |-- processed/                    # cleaned/resized images by class + labels_clean.csv
+|       \-- splits/                       # train.csv, val.csv, test.csv
+|   \-- HAM10000/                         # local data workspace (not tracked in git)
+|       |-- raw/                          # Kaggle files + metadata CSVs after extraction
+|       |-- processed/                    # cleaned/resized images by class + labels_clean.csv
+|       \-- splits/                       # train.csv, val.csv, test.csv
+|   \-- SKINDS/                           # local data workspace (not tracked in git)
+|       |-- raw/                          # Kaggle files + metadata CSVs after extraction
+|       |-- processed/                    # cleaned/resized images by class + labels_clean.csv
+|       \-- splits/                       # train.csv, val.csv, test.csv
 |-- preprocessing/
-|   |-- download_kaggle.py
-|   |-- clean_data.py
-|   |-- split_data.py
-|   \-- check_distribution.py
+|   |-- README.md                         # Provides a detailed instruction on how to clean the datasets
+|   |-- check_distribution.py             # split/class balance check (shared utility)
+|   |-- ham10000/
+|   |   \-- clean_data.py                 # dataset-specific cleaner (currently placeholder)
+|   |-- isic2019/
+|   |   |-- clean_data.py                 # active ISIC2019 cleaning pipeline
+|   |   \-- split_data.py                 # active ISIC2019 stratified split generator
+|   \-- skinds/
+|       \-- clean_data.py                 # dataset-specific cleaner (currently placeholder)
 |-- models/
-|   |-- resnet50.py
-|   |-- mobilenetv2.py
-|   \-- vgg16.py
+|   |-- mobilenetv2.py                    # architecture module (currently placeholder)
+|   |-- resnet50.py                       # architecture module (currently placeholder)
+|   \-- vgg16.py                          # architecture module (currently placeholder)
 |-- training/
-|   |-- train.py
-|   |-- evaluate.py
-|   |-- transfer_learning.py
-|   \-- tune_hyperparams.py
-|-- visualization/
-|   |-- gradcam.py
-|   \-- plots.py
-\-- results/
-    |-- HAM10000/{metrics,figures,checkpoints}
-    |-- ISIC2019/{metrics,figures,checkpoints}
-    \-- SkinDS/{metrics,figures,checkpoints}
+|   |-- train.py                          # reusable training template (CSV splits + dynamic model loading)
+|   |-- evaluate.py                       # evaluation entry point (currently placeholder)
+|   |-- transfer_learning.py              # transfer-learning entry point (currently placeholder)
+|   \-- tune_hyperparams.py               # hyperparameter tuning entry point (currently placeholder)
+\-- visualization/
+    |-- gradcam.py                        # interpretability utility (currently placeholder)
+    \-- plots.py                          # plotting utility (currently placeholder)
 ```
 
-- `configs/` – YAML configs per dataset for paths, input size, and augmentations.
-- `datasets/` – per-dataset storage; `raw/`, `processed/`, and `splits/` stay out of version control.
-- `preprocessing/` – scripts to download from Kaggle, clean data, stratify splits, and verify class balance (all accept `--dataset`).
-- `models/` – CNN backbone definitions and classifier head tweaks for each architecture.
-- `training/` – training, evaluation, transfer learning, and hyperparameter tuning entry points (all accept `--dataset` and optional `--config`).
-- `visualization/` – Grad-CAM generation and performance plotting utilities (dataset-aware).
-- `results/` – per-dataset metrics, figures, and trained checkpoints (large files typically excluded from git).
+- `datasets/`
+  - Stores raw, processed, and split files locally.
+  - These folders are intentionally excluded from git by `.gitignore`.
+  - Right now the populated dataset directory is `datasets/ISIC2019/`.
+- `preprocessing/`
+  - Contains dataset preparation scripts and is the main runnable part of the repo at this stage.
+  - `preprocessing/isic2019/clean_data.py` prepares class-organized images and `labels_clean.csv`.
+  - `preprocessing/isic2019/split_data.py` generates stratified `train/val/test` CSV files.
+  - `preprocessing/check_distribution.py`  validates class balance in generated splits.
+- `models/`, `training/`, `visualization/`
+  - Present as project modules and entry points for the full pipeline.
 
 ## Methodology
 - Unified PyTorch pipeline across all datasets.
 - Preprocessing: resize to a fixed input size and normalize with ImageNet statistics.
 - Training: online augmentation (rotation, flips, color jitter); stratified train/val/test splits; shared hyperparameters for fair comparison.
 - Interpretability: Grad-CAM visualizations for selected predictions.
+
+## Train the Datasets
+Use this command from repository root:
+
+```powershell
+py training/train.py --dataset-name ISIC2019 --model-name resnet50 --epochs 20 --batch-size 32 --use-pretrained
+```
+
+Arguments used above:
+- `--dataset-name ISIC2019`: reads `datasets/ISIC2019/splits/train.csv` and `val.csv`.
+- `--model-name resnet50`: loads `models/resnet50.py`.
+- `--epochs 20`: number of training epochs.
+- `--batch-size 32`: samples per batch.
+- `--use-pretrained`: requests pretrained weights if model builder supports it.
+
+Important before running:
+- Dataset preprocessing must already be done (`processed/` + `splits/` files exist).
+- Model module must implement one builder function in `models/<model>.py`:
+  - `build_model(...)` or `create_model(...)` or `get_model(...)`
+  - function must return a `torch.nn.Module`.
+- Results are saved to `results/<dataset>/<model>/<run_name>/`.
 
 ## Model Architectures
 - ResNet-50 (deep residual, strong baseline)

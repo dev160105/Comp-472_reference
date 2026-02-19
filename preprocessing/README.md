@@ -39,6 +39,12 @@ If `pip` is not on PATH, use `py -m pip`:
 py -m pip install pandas pillow
 ```
 
+If using macOS:
+```bash
+python3 -m pip install --upgrade pip
+python3 -m pip install pandas pillow
+```
+
 ### 5. Run ISIC cleaning
 
 ```powershell
@@ -73,3 +79,16 @@ This creates:
 - `datasets/ISIC2019/splits/train.csv`
 - `datasets/ISIC2019/splits/val.csv`
 - `datasets/ISIC2019/splits/test.csv`
+
+### 9. Check split distribution (shared script for all datasets)
+
+```powershell
+py preprocessing/check_distribution.py --dataset ISIC2019
+```
+
+For other datasets:
+
+```powershell
+py preprocessing/check_distribution.py --dataset HAM10000
+py preprocessing/check_distribution.py --dataset SkinDS
+```
