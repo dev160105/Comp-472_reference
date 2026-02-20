@@ -13,7 +13,7 @@
 - Computing Environment
 
 ## Overview
-Dermatological diagnosis is difficult because many skin conditions look similar. This project builds a deep-learning system that classifies 22 skin lesion types, rather than only cancer vs. non-cancer. We study how performance changes as dataset complexity grows and how to balance accuracy against computational cost.
+Dermatological diagnosis is difficult because many skin conditions look similar. This project builds a deep-learning system that classifies 27 skin lesion types, rather than only cancer vs. non-cancer. We study how performance changes as dataset complexity grows and how to balance accuracy against computational cost.
 
 ## Objectives
 - Achieve accurate multi-class classification of skin lesions across three datasets (total ~46,500 images).
