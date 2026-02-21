@@ -7,6 +7,7 @@ import json
 import random
 from datetime import datetime
 from pathlib import Path
+import sys
 
 import numpy as np
 import pandas as pd
@@ -289,6 +290,8 @@ def main() -> None:
     )
 
     device = resolve_device(args.device)
+    # Ensure project root is on sys.path so `importlib` can find top-level `models` package
+    sys.path.insert(0, str(project_root))
     model = load_model(args.model_name, num_classes=len(class_names), use_pretrained=args.use_pretrained)
     model.to(device)
 
