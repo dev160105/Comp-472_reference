@@ -37,6 +37,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
     parser.add_argument("--use-pretrained", action="store_true", help="Pass pretrained=True to model builder if supported.")
+    #added to stop after a certain of epochs not improved
+    parser.add_argument("--patience", type=int, default=5,help="Number of epochs to wait for improvement before stopping.")
     return parser.parse_args()
 
 
@@ -305,6 +307,8 @@ def main() -> None:
 
     history: list[dict[str, float]] = []
     best_val_acc = -1.0
+    #To stop when gets to a certain amount of epochs not being improved
+    epochs_without_improvement = 0
 
     print("Starting training")
     print(f"- dataset={args.dataset_name}")
@@ -348,7 +352,16 @@ def main() -> None:
 
         if val_acc > best_val_acc:
             best_val_acc = val_acc
+            epochs_without_improvement = 0
             torch.save(checkpoint, checkpoints_dir / "best.pt")
+        else:
+            #adds 1 to the variable if no improvement of epoch
+            epochs_without_improvement +=1
+
+        #stopping statement
+        if epochs_without_improvement >= args.patience:
+            print(f"Early stopping triggered after {epoch} epochs.")
+            break
 
     pd.DataFrame(history).to_csv(metrics_dir / "training_history.csv", index=False)
     print("Training finished")
