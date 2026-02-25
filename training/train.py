@@ -38,6 +38,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
     parser.add_argument("--use-pretrained", action="store_true", help="Pass pretrained=True to model builder if supported.")
+    #added to stop after a certain of epochs not improved
+    parser.add_argument("--patience", type=int, default=5,help="Number of epochs to wait for improvement before stopping.")
+    #added to resume training from a checkpoint
+    parser.add_argument("--resume", type=Path, default=None, help="Path to a checkpoint (.pt) to resume training.")
     return parser.parse_args()
 
 
@@ -308,6 +312,25 @@ def main() -> None:
 
     history: list[dict[str, float]] = []
     best_val_acc = -1.0
+    #To stop when gets to a certain amount of epochs not being improved
+    epochs_without_improvement = 0
+    start_epoch = 1
+
+    #checks if there is a saved point to resume from
+    if args.resume and args.resume.exists():
+        print(f"--> Resuming from checkpoint: {args.resume}")
+        checkpoint = torch.load(args.resume, map_location=device)
+        model.load_state_dict(checkpoint["model_state_dict"])
+        optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        start_epoch = checkpoint["epoch"] + 1
+        
+        history_csv = metrics_dir / "training_history.csv"
+        #loads previous history so we dont lose the old graphs
+        if history_csv.exists():
+            history = pd.read_csv(history_csv).to_dict("records")
+            if history:
+                best_val_acc = max([row["val_acc"] for row in history])
+                print(f"--> Restored history. Previous best validation accuracy: {best_val_acc:.4f}")
 
     print("Starting training")
     print(f"- dataset={args.dataset_name}")
@@ -317,48 +340,74 @@ def main() -> None:
     print(f"- num_classes={len(class_names)}")
     print(f"- train_samples={len(train_dataset)}")
     print(f"- val_samples={len(val_dataset)}")
+    print("Press Ctrl+C at any time to save progress and exit gracefully.")
 
-    for epoch in range(1, args.epochs + 1):
-        train_loss, train_acc = run_train_epoch(
-            model, train_loader, criterion, optimizer, device
-        )
-        val_loss, val_acc = run_eval_epoch(model, val_loader, criterion, device)
+    #to stop the code manually without losing progress
+    try:
+        for epoch in range(start_epoch, args.epochs + 1):
+            train_loss, train_acc = run_train_epoch(
+                model, train_loader, criterion, optimizer, device
+            )
+            val_loss, val_acc = run_eval_epoch(model, val_loader, criterion, device)
 
-        row = {
-            "epoch": epoch,
-            "train_loss": train_loss,
-            "train_acc": train_acc,
-            "val_loss": val_loss,
-            "val_acc": val_acc,
-        }
-        history.append(row)
+            row = {
+                "epoch": epoch,
+                "train_loss": train_loss,
+                "train_acc": train_acc,
+                "val_loss": val_loss,
+                "val_acc": val_acc,
+            }
+            history.append(row)
 
-        print(
-            f"Epoch {epoch:03d} | "
-            f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} | "
-            f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
-        )
+            print(
+                f"Epoch {epoch:03d} | "
+                f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} | "
+                f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
+            )
 
-        checkpoint = {
-            "epoch": epoch,
+            checkpoint = {
+                "epoch": epoch,
+                "model_state_dict": model.state_dict(),
+                "optimizer_state_dict": optimizer.state_dict(),
+                "class_to_index": class_to_index,
+                "args": vars(args),
+                "metrics": row,
+            }
+            torch.save(checkpoint, checkpoints_dir / "last.pt")
+
+            if val_acc > best_val_acc:
+                best_val_acc = val_acc
+                epochs_without_improvement = 0
+                torch.save(checkpoint, checkpoints_dir / "best.pt")
+            else:
+                #adds 1 to the variable if no improvement of epoch
+                epochs_without_improvement +=1
+
+            #stopping statement
+            if epochs_without_improvement >= args.patience:
+                print(f"Early stopping triggered after {epoch} epochs.")
+                break
+
+    #what happens when we press ctrl+c to stop
+    except KeyboardInterrupt:
+        print("\n[MANUAL STOP] Training interrupted. Saving exact state...")
+        interrupted_ckpt = {
+            "epoch": epoch if 'epoch' in locals() else start_epoch,
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
             "class_to_index": class_to_index,
             "args": vars(args),
-            "metrics": row,
         }
-        torch.save(checkpoint, checkpoints_dir / "last.pt")
+        torch.save(interrupted_ckpt, checkpoints_dir / "interrupted.pt")
+        print("State saved to interrupted.pt.")
 
-        if val_acc > best_val_acc:
-            best_val_acc = val_acc
-            torch.save(checkpoint, checkpoints_dir / "best.pt")
-
-    pd.DataFrame(history).to_csv(metrics_dir / "training_history.csv", index=False)
-    print("Training finished")
-    print(f"- best_val_acc={best_val_acc:.4f}")
-    print(f"- checkpoint_best={ (checkpoints_dir / 'best.pt').as_posix() }")
-    print(f"- history_csv={ (metrics_dir / 'training_history.csv').as_posix() }")
-
+    finally:
+        if history:
+            pd.DataFrame(history).to_csv(metrics_dir / "training_history.csv", index=False)
+        print("Training finished")
+        print(f"- best_val_acc={best_val_acc:.4f}")
+        print(f"- checkpoint_best={ (checkpoints_dir / 'best.pt').as_posix() }")
+        print(f"- history_csv={ (metrics_dir / 'training_history.csv').as_posix() }")
 
 if __name__ == "__main__":
     main()
