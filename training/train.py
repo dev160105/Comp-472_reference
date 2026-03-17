@@ -259,6 +259,48 @@ def save_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
+def save_training_curves(history: list[dict[str, float]], output_path: Path) -> bool:
+    if not history:
+        return False
+
+    try:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except Exception as exc:
+        print(f"[WARNING] Could not save training curves: {exc}")
+        return False
+
+    history_df = pd.DataFrame(history)
+    if history_df.empty:
+        return False
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+    axes[0].plot(history_df["epoch"], history_df["train_loss"], label="train_loss")
+    axes[0].plot(history_df["epoch"], history_df["val_loss"], label="val_loss")
+    axes[0].set_title("Loss")
+    axes[0].set_xlabel("Epoch")
+    axes[0].set_ylabel("Loss")
+    axes[0].legend()
+    axes[0].grid(alpha=0.3)
+
+    axes[1].plot(history_df["epoch"], history_df["train_acc"], label="train_acc")
+    axes[1].plot(history_df["epoch"], history_df["val_acc"], label="val_acc")
+    axes[1].set_title("Accuracy")
+    axes[1].set_xlabel("Epoch")
+    axes[1].set_ylabel("Accuracy")
+    axes[1].legend()
+    axes[1].grid(alpha=0.3)
+
+    fig.tight_layout()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
+    return True
+
+
 def main() -> None:
     args = parse_args()
     set_seed(args.seed)
@@ -402,8 +444,12 @@ def main() -> None:
         print("State saved to interrupted.pt.")
 
     finally:
+        curves_path = metrics_dir / "training_curves.png"
         if history:
             pd.DataFrame(history).to_csv(metrics_dir / "training_history.csv", index=False)
+            saved_curves = save_training_curves(history, curves_path)
+            if saved_curves:
+                print(f"- training_curves={curves_path.as_posix()}")
         print("Training finished")
         print(f"- best_val_acc={best_val_acc:.4f}")
         print(f"- checkpoint_best={ (checkpoints_dir / 'best.pt').as_posix() }")
