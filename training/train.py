@@ -5,6 +5,7 @@ import importlib
 import inspect
 import json
 import random
+from collections import Counter  # used to count per-class sample frequencies
 from datetime import datetime
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import pandas as pd
 import torch
 from PIL import Image
 from torch import nn
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from torchvision import transforms
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
@@ -37,6 +38,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
     parser.add_argument("--use-pretrained", action="store_true", help="Pass pretrained=True to model builder if supported.")
+    parser.add_argument(
+        "--balance",
+        action="store_true",
+        # When set, activates two complementary imbalance-handling strategies:
+        #   1. Weighted CrossEntropyLoss  — rare classes contribute more to the loss.
+        #   2. WeightedRandomSampler      — each training batch is drawn with balanced
+        #                                   class representation (no data is discarded).
+        # This flag is purely opt-in: omitting it keeps the original behaviour unchanged,
+        # so other datasets that are already balanced are not affected.
+        help="Counter class imbalance with weighted loss + weighted random sampler.",
+    )
     return parser.parse_args()
 
 
@@ -249,6 +261,42 @@ def run_eval_epoch(
     return avg_loss, avg_acc
 
 
+def build_class_weights(
+    train_csv: Path,
+    class_to_index: dict[str, int],
+    device: torch.device,
+) -> tuple[torch.Tensor, list[float]]:
+    """Compute inverse-frequency class weights from the training CSV.
+
+    Returns:
+        class_weights  – 1-D tensor of shape (num_classes,) for CrossEntropyLoss.
+        sample_weights – per-sample float list for WeightedRandomSampler.
+
+    Formula: weight[c] = total_samples / (num_classes * count[c])
+    This is the standard sklearn 'balanced' strategy — rare classes get higher
+    weight so the loss treats every class equally regardless of sample count.
+    """
+    labels = pd.read_csv(train_csv)["label"].astype(str).tolist()
+    counts = Counter(labels)
+    n_total = len(labels)
+    n_classes = len(class_to_index)
+
+    class_weights = torch.zeros(n_classes, dtype=torch.float32)
+    for label, idx in class_to_index.items():
+        # Avoid division by zero for any class absent from training split.
+        class_weights[idx] = n_total / (n_classes * max(counts.get(label, 1), 1))
+
+    # Each sample gets the weight of its class — used by WeightedRandomSampler
+    # to make every batch contain roughly equal examples from every class.
+    sample_weights = [class_weights[class_to_index[lbl]].item() for lbl in labels]
+
+    print("Class weights (imbalance correction):")
+    for label, idx in sorted(class_to_index.items(), key=lambda kv: kv[1]):
+        print(f"  {label}: count={counts.get(label, 0)}, weight={class_weights[idx]:.4f}")
+
+    return class_weights.to(device), sample_weights
+
+
 def save_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -273,13 +321,7 @@ def main() -> None:
     train_dataset = CSVDataset(train_csv, class_to_index, train_transform, project_root)
     val_dataset = CSVDataset(val_csv, class_to_index, val_transform, project_root)
 
-    train_loader = DataLoader(
-        train_dataset,
-        batch_size=args.batch_size,
-        shuffle=True,
-        num_workers=args.num_workers,
-        pin_memory=torch.cuda.is_available(),
-    )
+    # val_loader is always unshuffled — we evaluate on the true distribution.
     val_loader = DataLoader(
         val_dataset,
         batch_size=args.batch_size,
@@ -292,7 +334,39 @@ def main() -> None:
     model = load_model(args.model_name, num_classes=len(class_names), use_pretrained=args.use_pretrained)
     model.to(device)
 
-    criterion = nn.CrossEntropyLoss()
+    if args.balance:
+        # --balance was requested: build inverse-frequency weights from the training labels.
+        class_weights, sample_weights = build_class_weights(train_csv, class_to_index, device)
+
+        # 1. Weighted loss: rare-class errors contribute proportionally more to the gradient.
+        criterion = nn.CrossEntropyLoss(weight=class_weights)
+
+        # 2. Weighted sampler: each batch is drawn so every class appears roughly equally.
+        #    replacement=True is required because minority classes have fewer samples than
+        #    the number of draws needed to fill a balanced epoch.
+        #    Note: sampler and shuffle are mutually exclusive — we use sampler here.
+        sampler = WeightedRandomSampler(
+            weights=sample_weights,
+            num_samples=len(sample_weights),
+            replacement=True,
+        )
+        train_loader = DataLoader(
+            train_dataset,
+            batch_size=args.batch_size,
+            sampler=sampler,          # replaces shuffle=True
+            num_workers=args.num_workers,
+            pin_memory=torch.cuda.is_available(),
+        )
+    else:
+        # Default behaviour: plain loss, random shuffle — unchanged from original.
+        criterion = nn.CrossEntropyLoss()
+        train_loader = DataLoader(
+            train_dataset,
+            batch_size=args.batch_size,
+            shuffle=True,
+            num_workers=args.num_workers,
+            pin_memory=torch.cuda.is_available(),
+        )
     optimizer = torch.optim.Adam(
         model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay
     )
