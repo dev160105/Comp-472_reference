@@ -179,7 +179,7 @@ def build_class_mapping(train_csv: Path, val_csv: Path) -> tuple[list[str], dict
     return class_names, class_to_index
 
 
-def load_model(model_name: str, num_classes: int, use_pretrained: bool) -> nn.Module:
+def load_model(model_name: str, num_classes: int) -> nn.Module:
     module = importlib.import_module(f"models.{model_name}")
     builder_candidates = ["build_model", "create_model", "get_model"]
 
@@ -191,7 +191,7 @@ def load_model(model_name: str, num_classes: int, use_pretrained: bool) -> nn.Mo
             if "num_classes" in signature.parameters:
                 kwargs["num_classes"] = num_classes
             if "pretrained" in signature.parameters:
-                kwargs["pretrained"] = use_pretrained
+                kwargs["pretrained"] = False
             model = builder(**kwargs)
             if not isinstance(model, nn.Module):
                 raise TypeError(
@@ -380,7 +380,7 @@ def main() -> None:
     device = resolve_device(args.device)
     # Ensure project root is on sys.path so `importlib` can find top-level `models` package
     sys.path.insert(0, str(project_root))
-    model = load_model(args.model_name, num_classes=len(class_names), use_pretrained=args.use_pretrained)
+    model = load_model(args.model_name, num_classes=len(class_names))
     model.to(device)
 
     if args.balance:
