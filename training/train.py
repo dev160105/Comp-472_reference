@@ -8,6 +8,7 @@ import random
 from collections import Counter  # used to count per-class sample frequencies
 from datetime import datetime
 from pathlib import Path
+import sys
 
 import numpy as np
 import pandas as pd
@@ -49,6 +50,10 @@ def parse_args() -> argparse.Namespace:
         # so other datasets that are already balanced are not affected.
         help="Counter class imbalance with weighted loss + weighted random sampler.",
     )
+    #added to stop after a certain of epochs not improved
+    parser.add_argument("--patience", type=int, default=5,help="Number of epochs to wait for improvement before stopping.")
+    #added to resume training from a checkpoint
+    parser.add_argument("--resume", type=Path, default=None, help="Path to a checkpoint (.pt) to resume training.")
     return parser.parse_args()
 
 
@@ -302,6 +307,48 @@ def save_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
+def save_training_curves(history: list[dict[str, float]], output_path: Path) -> bool:
+    if not history:
+        return False
+
+    try:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except Exception as exc:
+        print(f"[WARNING] Could not save training curves: {exc}")
+        return False
+
+    history_df = pd.DataFrame(history)
+    if history_df.empty:
+        return False
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+    axes[0].plot(history_df["epoch"], history_df["train_loss"], label="train_loss")
+    axes[0].plot(history_df["epoch"], history_df["val_loss"], label="val_loss")
+    axes[0].set_title("Loss")
+    axes[0].set_xlabel("Epoch")
+    axes[0].set_ylabel("Loss")
+    axes[0].legend()
+    axes[0].grid(alpha=0.3)
+
+    axes[1].plot(history_df["epoch"], history_df["train_acc"], label="train_acc")
+    axes[1].plot(history_df["epoch"], history_df["val_acc"], label="val_acc")
+    axes[1].set_title("Accuracy")
+    axes[1].set_xlabel("Epoch")
+    axes[1].set_ylabel("Accuracy")
+    axes[1].legend()
+    axes[1].grid(alpha=0.3)
+
+    fig.tight_layout()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
+    return True
+
+
 def main() -> None:
     args = parse_args()
     set_seed(args.seed)
@@ -331,6 +378,8 @@ def main() -> None:
     )
 
     device = resolve_device(args.device)
+    # Ensure project root is on sys.path so `importlib` can find top-level `models` package
+    sys.path.insert(0, str(project_root))
     model = load_model(args.model_name, num_classes=len(class_names), use_pretrained=args.use_pretrained)
     model.to(device)
 
@@ -379,6 +428,25 @@ def main() -> None:
 
     history: list[dict[str, float]] = []
     best_val_acc = -1.0
+    #To stop when gets to a certain amount of epochs not being improved
+    epochs_without_improvement = 0
+    start_epoch = 1
+
+    #checks if there is a saved point to resume from
+    if args.resume and args.resume.exists():
+        print(f"--> Resuming from checkpoint: {args.resume}")
+        checkpoint = torch.load(args.resume, map_location=device)
+        model.load_state_dict(checkpoint["model_state_dict"])
+        optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        start_epoch = checkpoint["epoch"] + 1
+        
+        history_csv = metrics_dir / "training_history.csv"
+        #loads previous history so we dont lose the old graphs
+        if history_csv.exists():
+            history = pd.read_csv(history_csv).to_dict("records")
+            if history:
+                best_val_acc = max([row["val_acc"] for row in history])
+                print(f"--> Restored history. Previous best validation accuracy: {best_val_acc:.4f}")
 
     print("Starting training")
     print(f"- dataset={args.dataset_name}")
@@ -388,48 +456,78 @@ def main() -> None:
     print(f"- num_classes={len(class_names)}")
     print(f"- train_samples={len(train_dataset)}")
     print(f"- val_samples={len(val_dataset)}")
+    print("Press Ctrl+C at any time to save progress and exit gracefully.")
 
-    for epoch in range(1, args.epochs + 1):
-        train_loss, train_acc = run_train_epoch(
-            model, train_loader, criterion, optimizer, device
-        )
-        val_loss, val_acc = run_eval_epoch(model, val_loader, criterion, device)
+    #to stop the code manually without losing progress
+    try:
+        for epoch in range(start_epoch, args.epochs + 1):
+            train_loss, train_acc = run_train_epoch(
+                model, train_loader, criterion, optimizer, device
+            )
+            val_loss, val_acc = run_eval_epoch(model, val_loader, criterion, device)
 
-        row = {
-            "epoch": epoch,
-            "train_loss": train_loss,
-            "train_acc": train_acc,
-            "val_loss": val_loss,
-            "val_acc": val_acc,
-        }
-        history.append(row)
+            row = {
+                "epoch": epoch,
+                "train_loss": train_loss,
+                "train_acc": train_acc,
+                "val_loss": val_loss,
+                "val_acc": val_acc,
+            }
+            history.append(row)
 
-        print(
-            f"Epoch {epoch:03d} | "
-            f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} | "
-            f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
-        )
+            print(
+                f"Epoch {epoch:03d} | "
+                f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} | "
+                f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
+            )
 
-        checkpoint = {
-            "epoch": epoch,
+            checkpoint = {
+                "epoch": epoch,
+                "model_state_dict": model.state_dict(),
+                "optimizer_state_dict": optimizer.state_dict(),
+                "class_to_index": class_to_index,
+                "args": vars(args),
+                "metrics": row,
+            }
+            torch.save(checkpoint, checkpoints_dir / "last.pt")
+
+            if val_acc > best_val_acc:
+                best_val_acc = val_acc
+                epochs_without_improvement = 0
+                torch.save(checkpoint, checkpoints_dir / "best.pt")
+            else:
+                #adds 1 to the variable if no improvement of epoch
+                epochs_without_improvement +=1
+
+            #stopping statement
+            if epochs_without_improvement >= args.patience:
+                print(f"Early stopping triggered after {epoch} epochs.")
+                break
+
+    #what happens when we press ctrl+c to stop
+    except KeyboardInterrupt:
+        print("\n[MANUAL STOP] Training interrupted. Saving exact state...")
+        interrupted_ckpt = {
+            "epoch": epoch if 'epoch' in locals() else start_epoch,
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
             "class_to_index": class_to_index,
             "args": vars(args),
-            "metrics": row,
         }
-        torch.save(checkpoint, checkpoints_dir / "last.pt")
+        torch.save(interrupted_ckpt, checkpoints_dir / "interrupted.pt")
+        print("State saved to interrupted.pt.")
 
-        if val_acc > best_val_acc:
-            best_val_acc = val_acc
-            torch.save(checkpoint, checkpoints_dir / "best.pt")
-
-    pd.DataFrame(history).to_csv(metrics_dir / "training_history.csv", index=False)
-    print("Training finished")
-    print(f"- best_val_acc={best_val_acc:.4f}")
-    print(f"- checkpoint_best={ (checkpoints_dir / 'best.pt').as_posix() }")
-    print(f"- history_csv={ (metrics_dir / 'training_history.csv').as_posix() }")
-
+    finally:
+        curves_path = metrics_dir / "training_curves.png"
+        if history:
+            pd.DataFrame(history).to_csv(metrics_dir / "training_history.csv", index=False)
+            saved_curves = save_training_curves(history, curves_path)
+            if saved_curves:
+                print(f"- training_curves={curves_path.as_posix()}")
+        print("Training finished")
+        print(f"- best_val_acc={best_val_acc:.4f}")
+        print(f"- checkpoint_best={ (checkpoints_dir / 'best.pt').as_posix() }")
+        print(f"- history_csv={ (metrics_dir / 'training_history.csv').as_posix() }")
 
 if __name__ == "__main__":
     main()

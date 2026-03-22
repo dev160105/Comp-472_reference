@@ -2,10 +2,9 @@
 # DATASETS (DO NOT PUSH IMAGES)
 # ==============================
 
-datasets/*/raw/
-datasets/*/processed/
-datasets/*/splits/
-
+datasets/HAM10000/
+datasets/ISIC2019/
+datasets/SkinDS/
 # If someone accidentally creates these
 data/
 *.zip
@@ -16,6 +15,7 @@ data/
 # TRAINING OUTPUTS
 # ==============================
 
+results/
 results/*/checkpoints/
 results/*/metrics/
 results/*/figures/
