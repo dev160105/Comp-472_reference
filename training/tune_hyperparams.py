@@ -10,11 +10,12 @@ from pathlib import Path
 import pandas as pd
 import torch
 from torch import nn
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, WeightedRandomSampler
 
 from train import (
     CSVDataset,
     build_class_mapping,
+    build_class_weights,
     build_transforms,
     resolve_device,
     run_eval_epoch,
@@ -51,6 +52,11 @@ def parse_args() -> argparse.Namespace:
         default="1e-4,1e-3",
         help="Comma-separated weight decay values to try.",
     )
+    parser.add_argument(
+        "--balance",
+        action="store_true",
+        help="Use class-weighted loss + WeightedRandomSampler for imbalanced datasets.",
+    )
     return parser.parse_args()
 
 
@@ -78,12 +84,12 @@ def run_trial(
     model: nn.Module,
     train_loader: DataLoader,
     val_loader: DataLoader,
+    criterion: nn.Module,
     lr: float,
     weight_decay: float,
     epochs: int,
     device: torch.device,
 ) -> tuple[float, list[dict]]:
-    criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
     history = []
     best_val_acc = -1.0
@@ -137,8 +143,15 @@ def main() -> None:
         "learning_rates": learning_rates,
         "batch_sizes": batch_sizes,
         "weight_decays": weight_decays,
+        "balance": args.balance,
         "seed": args.seed,
     })
+
+    # Pre-compute class weights once if --balance is set.
+    if args.balance:
+        class_weights, sample_weights = build_class_weights(train_csv, class_to_index, device)
+    else:
+        class_weights, sample_weights = None, None
 
     results = []
 
@@ -148,13 +161,30 @@ def main() -> None:
         train_dataset = CSVDataset(train_csv, class_to_index, train_transform, project_root)
         val_dataset = CSVDataset(val_csv, class_to_index, val_transform, project_root)
 
-        train_loader = DataLoader(
-            train_dataset,
-            batch_size=batch_size,
-            shuffle=True,
-            num_workers=args.num_workers,
-            pin_memory=torch.cuda.is_available(),
-        )
+        if args.balance:
+            sampler = WeightedRandomSampler(
+                weights=sample_weights,
+                num_samples=len(sample_weights),
+                replacement=True,
+            )
+            train_loader = DataLoader(
+                train_dataset,
+                batch_size=batch_size,
+                sampler=sampler,
+                num_workers=args.num_workers,
+                pin_memory=torch.cuda.is_available(),
+            )
+            criterion = nn.CrossEntropyLoss(weight=class_weights)
+        else:
+            train_loader = DataLoader(
+                train_dataset,
+                batch_size=batch_size,
+                shuffle=True,
+                num_workers=args.num_workers,
+                pin_memory=torch.cuda.is_available(),
+            )
+            criterion = nn.CrossEntropyLoss()
+
         val_loader = DataLoader(
             val_dataset,
             batch_size=batch_size,
@@ -166,7 +196,7 @@ def main() -> None:
         model = load_model(args.model_name, num_classes)
         model.to(device)
 
-        best_val_acc, history = run_trial(model, train_loader, val_loader, lr, wd, args.epochs, device)
+        best_val_acc, history = run_trial(model, train_loader, val_loader, criterion, lr, wd, args.epochs, device)
 
         trial_result = {
             "trial": i,

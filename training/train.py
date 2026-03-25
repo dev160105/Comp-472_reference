@@ -5,6 +5,7 @@ import importlib
 import inspect
 import json
 import random
+import time
 from collections import Counter  # used to count per-class sample frequencies
 from datetime import datetime
 from pathlib import Path
@@ -307,6 +308,13 @@ def save_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
+def count_parameters(model: nn.Module) -> tuple[int, int]:
+    """Return (total_params, trainable_params)."""
+    total = sum(p.numel() for p in model.parameters())
+    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    return total, trainable
+
+
 def save_training_curves(history: list[dict[str, float]], output_path: Path) -> bool:
     if not history:
         return False
@@ -424,7 +432,23 @@ def main() -> None:
         metrics_dir / "class_to_index.json",
         {"dataset": args.dataset_name, "class_to_index": class_to_index},
     )
-    save_json(metrics_dir / "train_config.json", vars(args))
+
+    total_params, trainable_params = count_parameters(model)
+    config_payload = vars(args).copy()
+    config_payload["total_params"] = total_params
+    config_payload["trainable_params"] = trainable_params
+    save_json(metrics_dir / "train_config.json", config_payload)
+
+    print("Starting training")
+    print(f"- dataset={args.dataset_name}")
+    print(f"- model={args.model_name}")
+    print(f"- run={run_name}")
+    print(f"- device={device}")
+    print(f"- num_classes={len(class_names)}")
+    print(f"- total_params={total_params:,}")
+    print(f"- trainable_params={trainable_params:,}")
+    print(f"- train_samples={len(train_dataset)}")
+    print(f"- val_samples={len(val_dataset)}")
 
     history: list[dict[str, float]] = []
     best_val_acc = -1.0
@@ -448,23 +472,17 @@ def main() -> None:
                 best_val_acc = max([row["val_acc"] for row in history])
                 print(f"--> Restored history. Previous best validation accuracy: {best_val_acc:.4f}")
 
-    print("Starting training")
-    print(f"- dataset={args.dataset_name}")
-    print(f"- model={args.model_name}")
-    print(f"- run={run_name}")
-    print(f"- device={device}")
-    print(f"- num_classes={len(class_names)}")
-    print(f"- train_samples={len(train_dataset)}")
-    print(f"- val_samples={len(val_dataset)}")
     print("Press Ctrl+C at any time to save progress and exit gracefully.")
 
     #to stop the code manually without losing progress
     try:
         for epoch in range(start_epoch, args.epochs + 1):
+            epoch_start = time.time()
             train_loss, train_acc = run_train_epoch(
                 model, train_loader, criterion, optimizer, device
             )
             val_loss, val_acc = run_eval_epoch(model, val_loader, criterion, device)
+            epoch_sec = time.time() - epoch_start
 
             row = {
                 "epoch": epoch,
@@ -472,13 +490,15 @@ def main() -> None:
                 "train_acc": train_acc,
                 "val_loss": val_loss,
                 "val_acc": val_acc,
+                "epoch_time_sec": round(epoch_sec, 2),
             }
             history.append(row)
 
             print(
                 f"Epoch {epoch:03d} | "
                 f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} | "
-                f"val_loss={val_loss:.4f} val_acc={val_acc:.4f}"
+                f"val_loss={val_loss:.4f} val_acc={val_acc:.4f} | "
+                f"time={epoch_sec:.1f}s"
             )
 
             checkpoint = {
