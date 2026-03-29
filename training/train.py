@@ -10,7 +10,6 @@ from collections import Counter  # used to count per-class sample frequencies
 from datetime import datetime
 from pathlib import Path
 import sys
-
 import numpy as np
 import pandas as pd
 import torch
@@ -434,7 +433,7 @@ def main() -> None:
     )
 
     total_params, trainable_params = count_parameters(model)
-    config_payload = vars(args).copy()
+    config_payload = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     config_payload["total_params"] = total_params
     config_payload["trainable_params"] = trainable_params
     save_json(metrics_dir / "train_config.json", config_payload)
