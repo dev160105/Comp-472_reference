@@ -262,7 +262,7 @@ def plot_roc_curves(
 
     if valid:
         mean_tpr /= valid
-        macro_auc = np.trapz(mean_tpr, mean_fpr)
+        macro_auc = np.trapezoid(mean_tpr, mean_fpr)
         ax.plot(mean_fpr, mean_tpr, "k--", lw=2,
                 label=f"Macro avg (AUC={macro_auc:.2f})")
 
