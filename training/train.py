@@ -10,7 +10,6 @@ from collections import Counter  # used to count per-class sample frequencies
 from datetime import datetime
 from pathlib import Path
 import sys
-
 import numpy as np
 import pandas as pd
 import torch
@@ -434,7 +433,7 @@ def main() -> None:
     )
 
     total_params, trainable_params = count_parameters(model)
-    config_payload = vars(args).copy()
+    config_payload = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     config_payload["total_params"] = total_params
     config_payload["trainable_params"] = trainable_params
     save_json(metrics_dir / "train_config.json", config_payload)
@@ -459,7 +458,7 @@ def main() -> None:
     #checks if there is a saved point to resume from
     if args.resume and args.resume.exists():
         print(f"--> Resuming from checkpoint: {args.resume}")
-        checkpoint = torch.load(args.resume, map_location=device)
+        checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
         model.load_state_dict(checkpoint["model_state_dict"])
         optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
         start_epoch = checkpoint["epoch"] + 1
@@ -506,7 +505,7 @@ def main() -> None:
                 "model_state_dict": model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
                 "class_to_index": class_to_index,
-                "args": vars(args),
+                "args": {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
                 "metrics": row,
             }
             torch.save(checkpoint, checkpoints_dir / "last.pt")

@@ -309,7 +309,7 @@ def main() -> None:
 
     if args.resume and args.resume.exists():
         print(f"--> Resuming from checkpoint: {args.resume}")
-        checkpoint = torch.load(args.resume, map_location=device)
+        checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
         model.load_state_dict(checkpoint["model_state_dict"])
         start_epoch = checkpoint["epoch"] + 1
         if "optimizer_state_dict" in checkpoint:
