@@ -232,7 +232,7 @@ def main() -> None:
     device = resolve_device(args.device)
 
     print(f"Loading checkpoint: {args.checkpoint}")
-    ckpt = torch.load(args.checkpoint, map_location=device)
+    ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
     class_to_index: dict[str, int] = ckpt["class_to_index"]
     class_names = [name for name, _ in sorted(class_to_index.items(), key=lambda x: x[1])]
 

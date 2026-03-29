@@ -458,7 +458,7 @@ def main() -> None:
     #checks if there is a saved point to resume from
     if args.resume and args.resume.exists():
         print(f"--> Resuming from checkpoint: {args.resume}")
-        checkpoint = torch.load(args.resume, map_location=device)
+        checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
         model.load_state_dict(checkpoint["model_state_dict"])
         optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
         start_epoch = checkpoint["epoch"] + 1
@@ -505,7 +505,7 @@ def main() -> None:
                 "model_state_dict": model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
                 "class_to_index": class_to_index,
-                "args": vars(args),
+                "args": {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
                 "metrics": row,
             }
             torch.save(checkpoint, checkpoints_dir / "last.pt")
