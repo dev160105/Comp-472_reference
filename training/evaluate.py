@@ -363,7 +363,12 @@ def save_gradcam_grid(
     n_samples: int = 8,
 ) -> None:
     """Pick n_samples images, overlay Grad-CAM heatmap, save grid."""
+
     gradcam = GradCAM(model)
+    # Disable in-place ReLU to avoid conflict with Grad-CAM backward hooks
+    for module in model.modules():
+        if isinstance(module, nn.ReLU):
+            module.inplace = False
     val_transform = transforms.Compose([
         transforms.Resize((224, 224)),
         transforms.ToTensor(),
