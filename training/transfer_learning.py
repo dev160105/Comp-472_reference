@@ -4,6 +4,7 @@ import argparse
 import importlib
 import inspect
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -290,10 +291,11 @@ def main() -> None:
         class_map_path,
         {"dataset": args.dataset_name, "class_to_index": class_to_index},
     )
+    args_serializable = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     save_json(
         config_path,
         {
-            **vars(args),
+            **args_serializable,
             "dataset_name": args.dataset_name,
             "output_dir": run_dir.as_posix(),
             "run_name": run_name,
@@ -341,10 +343,12 @@ def main() -> None:
                     optimizer = build_optimizer(model, args.learning_rate, args.weight_decay)
                     print(f"[Gradual] Optimizer rebuilt at epoch {epoch} after unfreezing.")
 
+            epoch_start = time.time()
             train_loss, train_acc = run_train_epoch(
                 model, train_loader, criterion, optimizer, device
             )
             val_loss, val_acc = run_eval_epoch(model, val_loader, criterion, device)
+            epoch_sec = time.time() - epoch_start
 
             row = {
                 "epoch": epoch,
@@ -352,6 +356,7 @@ def main() -> None:
                 "train_acc": train_acc,
                 "val_loss": val_loss,
                 "val_acc": val_acc,
+                "epoch_time_sec": round(epoch_sec, 2),
             }
             history.append(row)
 
