@@ -5,11 +5,11 @@ from pathlib import Path
 INPUT_CSV = Path("datasets/SkinDS/processed/labels_clean.csv")
 
 CAPS = {
-    "Melanocytic nevi": 5500,
-    "Melanoma": 2200,
-    "Monkeypox": 2200,
-    "Basal cell carcinoma": 1800,
-    "Benign keratosis-like lesions": 1500,
+    "Melanocytic nevi": 7500,
+    "Melanoma": 3000,
+    "Monkeypox": 3000,
+    "Basal cell carcinoma": 2300,
+    "Benign keratosis-like lesions": 2000,
 }
 
 

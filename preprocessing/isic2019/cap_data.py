@@ -4,13 +4,13 @@ from pathlib import Path
 
 INPUT_CSV = Path("datasets/ISIC2019/processed/labels_clean.csv")
 
-# Cap large classes to bring total to ~11000
+# Cap large classes to bring total to ~13000
 # Small classes kept as-is
 CAPS = {
-    "NV": 3000,
-    "MEL": 2000,
-    "BCC": 2000,
-    "BKL": 1800,
+    "NV": 4500,
+    "MEL": 2500,
+    "BCC": 2500,
+    "BKL": 2200,
 }
 
 
