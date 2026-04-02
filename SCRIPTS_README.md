@@ -31,9 +31,9 @@ Add your links later in the placeholders below.
 
 | Dataset | Download Link Placeholder | Notes |
 | --- | --- | --- |
-| HAM10000 | `https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000` | You need metadata CSV + images. |
-| ISIC2019 | `https://www.kaggle.com/datasets/andrewmvd/isic-2019/data` | You need `ISIC_2019_Training_GroundTruth.csv`, `ISIC_2019_Training_Metadata.csv`, and training images. |
-| SkinDS | `https://www.kaggle.com/datasets/ahmedxc4/skin-ds/data` | Download the image dataset archive with class folders. |
+| HAM10000 | [Kaggle - Skin Cancer MNIST: HAM10000](https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000) | You need metadata CSV + images. |
+| ISIC2019 | [Kaggle - ISIC 2019](https://www.kaggle.com/datasets/andrewmvd/isic-2019/data) | You need `ISIC_2019_Training_GroundTruth.csv`, `ISIC_2019_Training_Metadata.csv`, and training images. |
+| SkinDS | [Kaggle - SkinDS](https://www.kaggle.com/datasets/ahmedxc4/skin-ds/data) | Download the image dataset archive with class folders. |
 
 ---
 
