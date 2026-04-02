@@ -3,8 +3,6 @@
 This section gives a complete, practical workflow for all project datasets and models.
 All commands are run from the repository root:
 
-`c:\Users\vince\OneDrive\Documents\COMP-472-Project-Group-R`
-
 ## Prerequisites
 
 Install dependencies once (inside your virtual environment if you use one):
@@ -33,9 +31,9 @@ Add your links later in the placeholders below.
 
 | Dataset | Download Link Placeholder | Notes |
 | --- | --- | --- |
-| HAM10000 | `[ADD_HAM10000_LINK_HERE]` | You need metadata CSV + images. |
-| ISIC2019 | `[ADD_ISIC2019_LINK_HERE]` | You need `ISIC_2019_Training_GroundTruth.csv`, `ISIC_2019_Training_Metadata.csv`, and training images. |
-| SkinDS | `[ADD_SKINDS_LINK_HERE]` | Download the image dataset archive with class folders. |
+| HAM10000 | `https://www.kaggle.com/datasets/kmader/skin-cancer-mnist-ham10000` | You need metadata CSV + images. |
+| ISIC2019 | `https://www.kaggle.com/datasets/andrewmvd/isic-2019/data` | You need `ISIC_2019_Training_GroundTruth.csv`, `ISIC_2019_Training_Metadata.csv`, and training images. |
+| SkinDS | `https://www.kaggle.com/datasets/ahmedxc4/skin-ds/data` | Download the image dataset archive with class folders. |
 
 ---
 
