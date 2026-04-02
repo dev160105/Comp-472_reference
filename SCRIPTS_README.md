@@ -27,7 +27,6 @@ Supported device values for training/evaluation scripts:
 
 ## 1. Where to Download Each Dataset
 
-Add your links later in the placeholders below.
 
 | Dataset | Download Link Placeholder | Notes |
 | --- | --- | --- |
